@@ -1,0 +1,39 @@
+{
+  "date": "2026-12-16",
+  "group": 2,
+  "recovery": [
+    {
+      "attempt": 1,
+      "status": "自动恢复",
+      "offlineMs": 10798,
+      "elapsedMs": 3681,
+      "background": false
+    },
+    {
+      "attempt": 2,
+      "status": "自动恢复",
+      "offlineMs": 10644,
+      "elapsedMs": 4631,
+      "background": false
+    },
+    {
+      "attempt": 3,
+      "status": "自动恢复",
+      "offlineMs": 11406,
+      "elapsedMs": 3793,
+      "background": false
+    }
+  ],
+  "mqtt": {
+    "durationMs": 60000,
+    "count": 30,
+    "receivedMs": [
+      1385, 3344, 5346, 7355, 9362, 11376,
+      13371, 15419, 17508, 19381, 21384, 23384,
+      25388, 27393, 29390, 31417, 33399, 35432,
+      37414, 39412, 41429, 43426, 45426, 47488,
+      49433, 51436, 53446, 55472, 57458, 59452
+    ],
+    "background": false
+  }
+}

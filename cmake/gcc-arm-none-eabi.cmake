@@ -1,0 +1,16 @@
+set(CMAKE_SYSTEM_NAME Generic)
+set(CMAKE_SYSTEM_PROCESSOR arm)
+set(CMAKE_C_COMPILER arm-none-eabi-gcc)
+set(CMAKE_ASM_COMPILER arm-none-eabi-gcc)
+set(CMAKE_OBJCOPY arm-none-eabi-objcopy)
+set(CMAKE_TRY_COMPILE_TARGET_TYPE STATIC_LIBRARY)
+set(CMAKE_EXECUTABLE_SUFFIX_C ".elf")
+set(CMAKE_EXECUTABLE_SUFFIX_ASM ".elf")
+
+set(cpu "-mcpu=cortex-m4 -mthumb -mfpu=fpv4-sp-d16 -mfloat-abi=hard")
+set(CMAKE_C_FLAGS_INIT "${cpu} -Wall -ffunction-sections -fdata-sections -fstack-usage")
+set(CMAKE_ASM_FLAGS_INIT "${cpu} -x assembler-with-cpp")
+set(CMAKE_C_FLAGS_DEBUG "-O0 -g3" CACHE STRING "Debug C flags")
+set(CMAKE_C_FLAGS_RELEASE "-Os -g0 -DNDEBUG" CACHE STRING "Release C flags")
+# Use nano libc with floating-point formatting for MQTT and serial output.
+set(CMAKE_EXE_LINKER_FLAGS_INIT "${cpu} -T STM32F407xx_FLASH.ld --specs=nano.specs -u _printf_float -Wl,-Map=rtos_gateway.map,--gc-sections,--print-memory-usage")

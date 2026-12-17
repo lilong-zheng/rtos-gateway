@@ -1,0 +1,296 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>网关温湿度监测</title>
+<style>
+  * { box-sizing: border-box }
+  :root { color-scheme: light; --line: #dce5ea; --muted: #546777; --ink: #132e3f }
+  body { margin: 0; background: #f3f7f9; color: var(--ink); font: 15px/1.5 system-ui, sans-serif; font-variant-numeric: tabular-nums }
+  main { width: min(1060px, 92%); margin: 32px auto }
+  header, .row { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap }
+  h1, h2, p { margin: 0 }
+  h1 { font-size: clamp(22px, 4vw, 28px); letter-spacing: .03em }
+  h2 { font-size: 16px }
+  small, label, p { color: var(--muted); font-size: 13px }
+  header small { font: bold 12px monospace; color: #067966; letter-spacing: .12em }
+  #status { color: var(--muted); font-weight: 600; font-size: 14px }
+  #status::before { display: inline-block; content: ""; border-radius: 50%; background: currentColor; width: 9px; height: 9px; margin-right: 7px }
+  #status[data-state=ok] { color: #08765e }
+  #status[data-state=error], #warning { color: #a13a13 }
+  section, article { min-width: 0; padding: 20px; border: 1px solid var(--line); border-radius: 14px; background: white }
+  section, .graphs { margin-top: 16px }
+  form, .graphs { display: grid; gap: 16px; grid-template-columns: 1fr 1fr }
+  form { align-items: end; grid-template-columns: 1fr 1fr auto; margin-bottom: 10px }
+  input, button { height: 42px; border-radius: 7px; padding: 0 12px; color: inherit }
+  input { display: block; width: 100%; margin-top: 5px; border: 1px solid #bacbd5; font: 14px monospace; background: #fcfdfe }
+  input:disabled { background: #f2f6f8 }
+  button { background: #086c60; color: white; min-width: 110px; font: 600 15px system-ui; cursor: pointer; border: none }
+  button:hover { background: #07554c }
+  :focus-visible { outline: 3px solid #3a92c8; outline-offset: 2px }
+  article b { font-size: 36px; font-weight: 600; color: var(--trace) }
+  .chart { position: relative; margin-top: 8px }
+  canvas { display: block; width: 100%; height: 172px }
+  .empty { position: absolute; inset: 0; display: grid; place-items: center; color: var(--muted); font-size: 14px }
+  .scroll { max-height: 270px; overflow: auto; margin-top: 12px }
+  table { width: 100%; border-collapse: collapse; text-align: right; font-size: 14px }
+  td, th { border-bottom: 1px solid var(--line); padding: 10px 6px }
+  th { position: sticky; top: 0; background: #f4f8fa; color: var(--muted); font-size: 13px }
+  :is(th,td):first-child { text-align: left }
+  #none { text-align: center; margin: 24px 0 4px }
+  #source { overflow-wrap: anywhere; margin: 5px 0 }
+  @media(max-width: 720px) {
+    main { margin: 18px auto }
+    form, .graphs { grid-template-columns: 1fr; gap: 12px }
+    section, article { padding: 14px }
+    th, td { padding: 9px 3px; font-size: 12px }
+  }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <div><small>STM32F407 / MQTT</small><h1>网关温湿度监测</h1></div>
+    <span id="status" role="status">未连接</span>
+  </header>
+  <section aria-label="订阅设置">
+    <form id="settings">
+      <label>WebSocket 地址<input id="url" type="url" required value="ws://localhost:8083/mqtt" spellcheck="false"></label>
+      <label>订阅主题<input id="topic" required maxlength="1024" value="demo/stm32f407/sensor" spellcheck="false"></label>
+      <button id="action">连接</button>
+    </form>
+    <p>使用 MQTT 3.1.1 匿名订阅单个主题，QoS 0。消息须包含数值型 JSON 字段 temp 和 humi。</p>
+    <p id="warning" role="alert"></p>
+  </section>
+  <div class="graphs">
+    <article style="--trace:#be501c">
+      <div class="row"><h2>温度</h2><span><b id="temp">—</b> ℃</span></div>
+      <div class="chart"><canvas id="tempPlot" aria-label="温度随接收时间的变化"></canvas><span class="empty">暂无温度数据</span></div>
+    </article>
+    <article style="--trace:#1268ba">
+      <div class="row"><h2>相对湿度</h2><span><b id="humi">—</b> %RH</span></div>
+      <div class="chart"><canvas id="humiPlot" aria-label="湿度随接收时间的变化"></canvas><span class="empty">暂无湿度数据</span></div>
+    </article>
+  </div>
+  <section>
+    <div class="row"><h2>最近记录</h2><small>按本地接收时间排序，最多保留 100 条</small></div>
+    <p id="source"></p>
+    <div class="scroll">
+      <table>
+        <thead><tr><th>接收时间</th><th>温度 (℃)</th><th>湿度 (%RH)</th></tr></thead>
+        <tbody id="rows"></tbody>
+      </table>
+      <p id="none">暂无记录</p>
+    </div>
+  </section>
+</main>
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const samples = [];
+const clock = date => date.toTimeString().slice(0, 8);
+
+function plot(key) {
+  const canvas = $(key + 'Plot');
+  const w = canvas.clientWidth, h = canvas.clientHeight;
+  const ratio = window.devicePixelRatio || 1;
+  canvas.width = w * ratio;
+  canvas.height = h * ratio;
+  const ctx = canvas.getContext('2d');
+  ctx.scale(ratio, ratio);
+  const values = samples.map(s => s[key]);
+  const lo = Math.min(...values), hi = Math.max(...values);
+  const pad = Math.max(0.5, (hi - lo) * 0.12);
+  const min = lo - pad, max = hi + pad;
+  const start = samples[0]?.time, end = samples.at(-1)?.time;
+  const x = t => end > start ? 46 + (w - 72) * (t - start) / (end - start) : w / 2;
+  const y = n => 12 + (h - 40) * (max - n) / (max - min);
+  ctx.fillStyle = '#546777';
+  ctx.font = '11px monospace';
+  for (let i = 0; i <= 4; i++) {
+    const top = 12 + (h - 40) * i / 4;
+    ctx.fillStyle = '#e7eef2';
+    ctx.fillRect(42, top, w - 62, 1);
+    ctx.fillStyle = '#546777';
+    if (values.length) ctx.fillText((max - i * (max - min) / 4).toFixed(1), 0, top + 4);
+  }
+  canvas.nextElementSibling.style.display = samples.length ? 'none' : 'grid';
+  if (!samples.length) return;
+  ctx.textAlign = 'center';
+  ctx.fillText(clock(start), x(start), h - 5);
+  if (end > start) ctx.fillText(clock(end), x(end), h - 5);
+  ctx.strokeStyle = ctx.fillStyle = getComputedStyle(canvas).getPropertyValue('--trace');
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  for (const s of samples) ctx.lineTo(x(s.time), y(s[key]));
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.arc(x(end), y(values.at(-1)), 3.5, 0, 2 * Math.PI);
+  ctx.fill();
+}
+
+function redraw() {
+  plot('temp');
+  plot('humi');
+}
+window.addEventListener('resize', redraw);
+redraw();
+
+function receive(payload) {
+  let data;
+  try { data = JSON.parse(payload); } catch { data = null; }
+  if (!Number.isFinite(data?.temp) || !Number.isFinite(data?.humi)) {
+    $('warning').textContent = '已忽略一条格式不符的消息。';
+    return;
+  }
+  $('warning').textContent = '';
+  const time = new Date();
+  samples.push({time, temp: data.temp, humi: data.humi});
+  const row = $('rows').insertRow(0);
+  row.insertCell().textContent = time.toLocaleString('zh-CN', {hour12: false});
+  for (const key of ['temp', 'humi']) {
+    $(key).textContent = row.insertCell().textContent = data[key].toFixed(1);
+  }
+  if (samples.length > 100) {
+    samples.shift();
+    $('rows').deleteRow(-1);
+  }
+  $('none').hidden = true;
+  redraw();
+}
+
+// 本页只处理匿名 MQTT 3.1.1、固定主题与 QoS 0，不发送业务消息。
+const utf8 = new TextEncoder();
+const decoder = new TextDecoder();
+function field(value) {
+  const bytes = utf8.encode(value);
+  return [bytes.length >> 8, bytes.length & 255, ...bytes];
+}
+function packet(header, body) {
+  const prefix = [header];
+  let n = body.length;
+  do {
+    const digit = n % 128;
+    n = Math.floor(n / 128);
+    prefix.push(digit | (n ? 128 : 0));
+  } while (n);
+  return Uint8Array.from([...prefix, ...body]);
+}
+
+// MQTT 控制报文可能跨越多条 WebSocket 消息，也可能合并到一条消息中。
+function stream(handle) {
+  let pending = new Uint8Array();
+  return chunk => {
+    const data = new Uint8Array(pending.length + chunk.byteLength);
+    data.set(pending);
+    data.set(new Uint8Array(chunk), pending.length);
+    let offset = 0;
+    while (offset < data.length) {
+      let i = offset + 1, length = 0, digit;
+      do {
+        if (i >= data.length) {
+          pending = data.slice(offset);
+          return;
+        }
+        if (i - offset > 4) throw Error('报文长度异常');
+        digit = data[i++];
+        length += (digit & 127) * 128 ** (i - offset - 2);
+      } while (digit & 128);
+      if (length > 65536) throw Error('传感器报文过大');
+      if (i + length > data.length) break;
+      handle(data[offset], data.subarray(i, i + length));
+      offset = i + length;
+    }
+    pending = data.slice(offset);
+  };
+}
+
+let cancel;
+function state(message, kind = '') {
+  $('status').textContent = message;
+  $('status').dataset.state = kind;
+}
+function connect(url, topic) {
+  const socket = new WebSocket(url, 'mqtt');
+  socket.binaryType = 'arraybuffer';
+  let phase = 'connect', ping, awaitingPong = false;
+  const timer = setTimeout(() => stop('连接或订阅超时', true), 10000);
+  function stop(message, error = false) {
+    if (cancel !== stop) return;
+    cancel = null;
+    clearTimeout(timer);
+    clearInterval(ping);
+    if (phase !== 'connect' && socket.readyState === WebSocket.OPEN) {
+      socket.send(Uint8Array.of(0xe0, 0)); // DISCONNECT
+    }
+    socket.close();
+    $('url').disabled = $('topic').disabled = false;
+    $('action').textContent = '连接';
+    state(message, error ? 'error' : '');
+  }
+  cancel = stop;
+  $('url').disabled = $('topic').disabled = true;
+  $('action').textContent = '断开';
+  state('正在连接…');
+  socket.onopen = () => {
+    if (cancel !== stop) return;
+    const clientId = 'web' + crypto.getRandomValues(new Uint32Array(2)).join('');
+    socket.send(packet(0x10, [...field('MQTT'), 4, 2, 0, 30, ...field(clientId)]));
+  };
+  const feed = stream((header, body) => {
+    if (header === 0x20 && phase === 'connect') {
+      if (body.length !== 2 || body[1] !== 0) throw Error('MQTT 连接被拒绝');
+      phase = 'subscribe';
+      state('正在订阅…');
+      socket.send(packet(0x82, [0, 1, ...field(topic), 0]));
+    } else if (header === 0x90 && phase === 'subscribe') {
+      if (body.length !== 3 || body[0] !== 0 || body[1] !== 1 || body[2] !== 0) throw Error('订阅未获批准');
+      phase = 'ready';
+      clearTimeout(timer);
+      state('已订阅', 'ok');
+      ping = setInterval(() => {
+        if (awaitingPong || socket.readyState !== WebSocket.OPEN) return stop('连接超时', true);
+        socket.send(Uint8Array.of(0xc0, 0)); // PINGREQ
+        awaitingPong = true;
+      }, 15000);
+    } else if (header === 0xd0) {
+      awaitingPong = false;
+    } else if ((header & 0xfe) === 0x30 && phase !== 'connect') {
+      const size = body[0] * 256 + body[1];
+      if (decoder.decode(body.subarray(2, size + 2)) === topic) {
+        receive(decoder.decode(body.subarray(size + 2)));
+      }
+    } else {
+      throw Error('收到不支持的 MQTT 报文');
+    }
+  });
+  socket.onmessage = event => {
+    if (cancel !== stop) return;
+    try { feed(event.data); } catch (error) { stop(error.message, true); }
+  };
+  socket.onerror = () => stop('连接失败，请检查地址和服务', true);
+  socket.onclose = () => stop('连接已断开', true);
+}
+
+$('settings').onsubmit = event => {
+  event.preventDefault();
+  if (cancel) return cancel('已断开');
+  const topic = $('topic').value.trim();
+  const url = $('url').value.trim();
+  if (!/^wss?:\/\//i.test(url) || !topic || /[+#\0]/.test(topic)) {
+    return state('请填写 ws 或 wss 地址和单个明确主题', 'error');
+  }
+  try { connect(url, topic); } catch { return state('无法建立 WebSocket 连接', 'error'); }
+  samples.length = 0;
+  $('rows').replaceChildren();
+  $('none').hidden = false;
+  $('source').textContent = '本次主题 · ' + topic;
+  $('temp').textContent = $('humi').textContent = '—';
+  $('warning').textContent = '';
+  redraw();
+};
+window.addEventListener('pagehide', () => cancel?.('已断开'));
+</script>
+</body>
+</html>

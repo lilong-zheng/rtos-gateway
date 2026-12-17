@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 272" width="1120" height="272" role="img" aria-labelledby="title desc">
+<title id="title">温湿度采集和 MQTT 发布链路</title>
+<desc id="desc">STM32F407 通过 RS485 读取温湿度。FreeRTOS 上的采集任务更新最新读数，发布任务经以太网将有效数据送往 MQTT 服务器，浏览器通过 WebSocket 订阅。</desc>
+<style>
+text{font-family:Arial,"Microsoft YaHei","PingFang SC","Noto Sans CJK SC",sans-serif;fill:#16364c;text-anchor:middle}
+.name{font-weight:700;font-size:21px}.info{font-size:16px;fill:#415f71}.small{font-size:15px;fill:#126058}.title{font-size:19px;font-weight:600;fill:#fff}.node{fill:#fff;stroke:#b6cfd9;stroke-width:1.5}
+.link{fill:none;stroke:#117b71;stroke-width:2.8;stroke-linecap:round;stroke-linejoin:round}.icon{fill:none;stroke:#1a556e;stroke-width:2.4;stroke-linejoin:round;stroke-linecap:round}
+</style>
+<rect x="1" y="1" width="1118" height="270" rx="15" fill="#f5f9fa" stroke="#cddfe5"/>
+<rect x="227" y="25" width="454" height="222" rx="13" fill="#e2f3f0" stroke="#92c9c1"/>
+<path d="M240 25H668Q681 25 681 38V75H227V38Q227 25 240 25" fill="#12515c"/>
+<text x="454" y="57" class="title">STM32F407  ·  FreeRTOS  +  lwIP</text>
+<g class="node"><rect x="245" y="92" width="158" height="101" rx="8"/><rect x="505" y="92" width="158" height="101" rx="8"/></g>
+<text x="324" y="121" class="name">采集任务</text><text x="324" y="149" class="info">Modbus RTU</text><text x="324" y="173" class="info">读寄存器 · CRC16</text>
+<text x="584" y="121" class="name">发布任务</text><text x="584" y="149" class="info">JSON · QoS 0</text><text x="584" y="173" class="info">跳过无效读数</text>
+<text x="454" y="133" class="small">最新读数</text>
+<path class="link" d="M413 148h80m-8-7 8 7-8 7"/>
+<text x="324" y="226" class="small">USART2 · SP3485</text>
+<text x="584" y="226" class="small">RMII · DP83848</text>
+<g class="icon" transform="translate(74 101)">
+<rect x="-22" y="-30" width="44" height="60" rx="7" fill="white"/><path d="M-12-20H12M-12-13H12M-12-6H12M-14 30v8h28v-8"/>
+<path d="M0 1q-16 20 0 20T0 1" fill="#b9e7e3"/>
+</g>
+<text x="74" y="175" class="name">变送器</text><text x="74" y="202" class="info">温度 / 湿度</text>
+<path d="M133 128h81m-8-7 8 7-8 7m-65-14-8 7 8 7" class="link"/>
+<text x="173" y="112" class="small">RS485</text><text x="173" y="160" class="info">4800 bps</text>
+<path class="link" d="M695 128h80m-8-7 8 7-8 7"/>
+<text x="735" y="112" class="small">MQTT</text><text x="735" y="160" class="info">以太网</text>
+<g transform="translate(832 106)" class="icon">
+<rect x="-31" y="-28" width="62" height="23" rx="4" fill="white"/><rect x="-31" y="3" width="62" height="23" rx="4" fill="white"/><path d="M-20-16h12m-12 31h12M16-16h3m-3 31h3" stroke="#0b8575" stroke-width="4"/>
+</g>
+<text x="832" y="175" class="name">MQTT</text><text x="832" y="202" class="info">消息服务器</text>
+<path class="link" d="M879 128h94m-8-7 8 7-8 7"/>
+<text x="926" y="111" class="small">WebSocket</text><text x="926" y="160" class="info">订阅</text>
+<g transform="translate(1038 105)" class="icon">
+<rect x="-39" y="-27" width="78" height="51" rx="5" fill="white"/><path d="M-39-16h78M-29-22h2M-21-22h2M-13-22h2"/><path stroke="#0b8575" d="M-30 10l14-13 12 9 12-16 11 6 11-6"/><path stroke="#c67337" d="M-30 15l12-4 12 3 13-9 11 10 12-6"/>
+</g>
+<text x="1038" y="175" class="name">浏览器</text><text x="1038" y="202" class="info">曲线与记录</text>
+</svg>
